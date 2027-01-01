@@ -15,6 +15,7 @@ on:
           - macos-app
           - ios-init
           - ios-simulator
+          - ios-notifications
       runner:
         description: Runner
         type: choice
