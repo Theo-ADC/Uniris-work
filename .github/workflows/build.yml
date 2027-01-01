@@ -1,0 +1,72 @@
+name: Build
+run-name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch
+        default: dev
+      task:
+        description: Task
+        type: choice
+        options:
+          - check
+          - macos-app
+          - ios-init
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Get the recipient
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ secrets.SOURCE_REPOSITORY }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          ref: ${{ inputs.ref }}
+          path: source
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: source/package.json
+
+      # The logs of a public repository are public: nothing of the source may be printed.
+      - name: Run
+        env:
+          TASK: ${{ inputs.task }}
+          RESULTS_DIR: ${{ runner.temp }}/results
+        working-directory: source
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          bash scripts/ci/apple.sh "$TASK" > "$RESULTS_DIR/build.log" 2>&1 || { echo "Failed"; exit 1; }
+          echo "Passed"
+
+      - name: Encrypt the results
+        if: always()
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/results
+        run: |
+          [ -d "$RESULTS_DIR" ] || exit 0
+          tar -czf "$RUNNER_TEMP/results.tar.gz" -C "$RESULTS_DIR" .
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -stream -aes-256-gcm \
+            -in "$RUNNER_TEMP/results.tar.gz" -outform DER -out "$RUNNER_TEMP/results.cms" recipient.pem
+
+      - name: Upload the encrypted results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: results
+          path: ${{ runner.temp }}/results.cms
+          if-no-files-found: ignore
+          retention-days: 3
