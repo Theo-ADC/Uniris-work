@@ -14,6 +14,7 @@ on:
           - check
           - macos-app
           - macos-tour
+          - macos-update
           - macos-web-view
           - ios-init
           - ios-simulator
