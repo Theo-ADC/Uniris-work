@@ -17,7 +17,8 @@ on:
           - macos-update
           - macos-web-view
           - ios-init
-          - ios-simulator
+          - ios-small
+          - ios-large
           - ios-notifications
       runner:
         description: Runner
